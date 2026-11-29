@@ -2,7 +2,7 @@ def _lineas_utiles(ruta):
     utiles = []
     with open(ruta, "r", encoding="utf-8") as archivo:
         for linea in archivo:
-            linea = linea.strip()
+            linea = linea.split("#")[0].strip()  
             if not linea:
                 continue
             if linea.startswith("#"):
@@ -52,6 +52,29 @@ def leer_input(ruta="input.txt"):
         "destino_pierre": int(partes[2]),
         "destino_amelie": int(partes[3]),
     }
+    i += 1
+
+    # Restricciones opcionales despues de la mision:
+    #   DOBLE linea [minuto_inicio minuto_fin] -> la linea tarda el doble
+    
+    #   SIN_TRANSBORDO linea minuto_inicio minuto_fin
+    restricciones = {"dobles": [], "sin_transbordo": []}
+    while i < len(lineas):
+        partes = lineas[i].split()
+        tipo = partes[0].upper()
+        if tipo == "DOBLE":
+            if len(partes) >= 4:
+                inicio, fin = int(partes[2]), int(partes[3])
+            else:
+                inicio, fin = 0, float("inf")
+            restricciones["dobles"].append((partes[1], inicio, fin))
+        elif tipo == "SIN_TRANSBORDO":
+            restricciones["sin_transbordo"].append(
+                (partes[1], int(partes[2]), int(partes[3]))
+            )
+        else:
+            raise ValueError(f"Restriccion desconocida en input.txt: {lineas[i]}")
+        i += 1
 
     return {
         "n_estaciones": n_estaciones,
@@ -59,6 +82,7 @@ def leer_input(ruta="input.txt"):
         "transbordo": transbordo,
         "tuneles": tuneles,
         "mision": mision,
+        "restricciones": restricciones,
     }
 
 
@@ -82,6 +106,15 @@ def mostrar_datos(datos):
     print("Mision:")
     print(f"  Pierre:  origen {m['origen_pierre']} -> D1 {m['destino_pierre']}")
     print(f"  Amelie:  origen {m['origen_amelie']} -> D2 {m['destino_amelie']}")
+    print()
+    r = datos["restricciones"]
+    print("Restricciones:")
+    if not r["dobles"] and not r["sin_transbordo"]:
+        print("  (ninguna)")
+    for linea, inicio, fin in r["dobles"]:
+        print(f"  Linea {linea} tarda el doble entre los minutos {inicio} y {fin}")
+    for linea, inicio, fin in r["sin_transbordo"]:
+        print(f"  Sin transbordos con la linea {linea} entre los minutos {inicio} y {fin}")
 
 
 if __name__ == "__main__":

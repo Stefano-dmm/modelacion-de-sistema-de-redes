@@ -76,15 +76,13 @@ MAX_RUTAS = 500
 
 def caminos_alternativos(red, origen, destino, limite):
     """
-    Lista todas las rutas de origen a destino que no repiten estacion
-    y cuyo tiempo (viajes + transbordos) no pasa de 'limite' minutos.
+    hace una lista de todas las rutas de origen a destino que no repiten estacion y cuyo tiempo de viajes + transbordos no pasa del limite de minutos
 
-    Es una busqueda en profundidad (DFS): avanza por un tunel, sigue
-    explorando desde ahi y, al volver, prueba el siguiente tunel.
-    Si el tiempo acumulado ya pasa del limite, esa rama se descarta.
+    Es una busqueda depth first
+    
+    Si el tiempo acumulado ya pasa del limite, esa rama se descarta
 
-    Devuelve una lista de (costo, pasos) ordenada de menor a mayor
-    costo. Los pasos tienen el mismo formato que en camino_minimo.
+    Devuelve una lista de costos y pasos
     """
     grafo = red["grafo"]
     transbordo = red["transbordo"]

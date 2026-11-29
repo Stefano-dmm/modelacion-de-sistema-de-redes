@@ -6,8 +6,25 @@ from caminos import camino_minimo, caminos_alternativos
 MARGEN_MINUTOS = 40
 
 
+def tiempo_de_viaje(restricciones, linea, tiempo_base, minuto):
+    """Minutos reales de un tunel: el doble si su linea tiene DOBLE en ese minuto."""
+    if restricciones:
+        for l, inicio, fin in restricciones["dobles"]:
+            if l == linea and inicio <= minuto <= fin:
+                return 2 * tiempo_base
+    return tiempo_base
 
-def construir_timeline(origen, pasos, minuto_arranque):
+
+def transbordo_prohibido(restricciones, linea_actual, linea_nueva, minuto):
+    """True si en ese minuto no se puede cambiar de linea_actual a linea_nueva."""
+    if restricciones:
+        for l, inicio, fin in restricciones["sin_transbordo"]:
+            if l in (linea_actual, linea_nueva) and inicio <= minuto <= fin:
+                return True
+    return False
+
+
+def construir_timeline(origen, pasos, minuto_arranque, restricciones=None):
     """
        Arma la linea de tiempo de cada uno de los 2 personajes, devolviendo eventos, minuto de llegada y ocupacion
        
@@ -28,6 +45,12 @@ def construir_timeline(origen, pasos, minuto_arranque):
     )
 
     for p in pasos:
+        cambia_linea = p["linea_previa"] is not None and p["linea_previa"] != p["linea"]
+        if cambia_linea and transbordo_prohibido(
+            restricciones, p["linea_previa"], p["linea"], tiempo
+        ):
+            return None, None, None  # esta ruta no sirve saliendo a esta hora
+
         if p["transbordo"] > 0:
             tiempo += p["transbordo"]
             eventos.append(
@@ -38,18 +61,23 @@ def construir_timeline(origen, pasos, minuto_arranque):
                 }
             )
 
+        viaje = tiempo_de_viaje(restricciones, p["linea"], p["tiempo_viaje"], tiempo)
+
         ocupacion["estaciones"].append((p["desde"], llegada_a_estacion, tiempo))
         ocupacion["tuneles"].append(
-            (p["desde"], p["hasta"], tiempo, tiempo + p["tiempo_viaje"])
+            (p["desde"], p["hasta"], tiempo, tiempo + viaje)
         )
 
-        tiempo += p["tiempo_viaje"]
+        tiempo += viaje
         llegada_a_estacion = tiempo
+        detalle = f"Viaje {p['linea']}"
+        if viaje != p["tiempo_viaje"]:
+            detalle += " (tiempo doble)"
         eventos.append(
             {
                 "minuto": tiempo,
                 "estacion": p["hasta"],
-                "detalle": f"Viaje {p['linea']}",
+                "detalle": detalle,
             }
         )
 
@@ -59,7 +87,7 @@ def construir_timeline(origen, pasos, minuto_arranque):
     return eventos, tiempo, ocupacion
 
 
-def sincronizar(costo_p, pasos_p, origen_p, costo_a, pasos_a, origen_a):
+def sincronizar(costo_p, pasos_p, origen_p, costo_a, pasos_a, origen_a, restricciones=None):
     if costo_p is None or costo_a is None:
         return None
 
@@ -67,13 +95,15 @@ def sincronizar(costo_p, pasos_p, origen_p, costo_a, pasos_a, origen_a):
     espera_p = t_max - costo_p
     espera_a = t_max - costo_a
 
-    return armar_plan(origen_p, pasos_p, espera_p, origen_a, pasos_a, espera_a)
+    return armar_plan(origen_p, pasos_p, espera_p, origen_a, pasos_a, espera_a, restricciones)
 
 
-def armar_plan(origen_p, pasos_p, espera_p, origen_a, pasos_a, espera_a):
+def armar_plan(origen_p, pasos_p, espera_p, origen_a, pasos_a, espera_a, restricciones=None):
     """Arma el plan con las rutas y los minutos de salida dados."""
-    eventos_p, llegada_p, ocup_p = construir_timeline(origen_p, pasos_p, espera_p)
-    eventos_a, llegada_a, ocup_a = construir_timeline(origen_a, pasos_a, espera_a)
+    eventos_p, llegada_p, ocup_p = construir_timeline(origen_p, pasos_p, espera_p, restricciones)
+    eventos_a, llegada_a, ocup_a = construir_timeline(origen_a, pasos_a, espera_a, restricciones)
+    if llegada_p is None or llegada_a is None:
+        return None  # alguna ruta exige un transbordo prohibido a esa hora
 
     if eventos_p:
         eventos_p[-1]["detalle"] = "Destino Compuerta D1"
@@ -120,15 +150,15 @@ def buscar_choque(plan):
     return None
 
 
-def horarios_por_llegada(origen, rutas, t_tope):
+def horarios_por_llegada(origen, rutas, t_tope, restricciones=None):
     """
     Para cada ruta y cada minuto de salida posible, calcula en que minuto llega. Devuelve un diccionario: minuto de llegada -> [(pasos, salida)].
     """
     por_llegada = {}
     for _, pasos in rutas:
         for salida in range(0, t_tope + 1):
-            _, llegada, _ = construir_timeline(origen, pasos, salida)
-            if llegada <= t_tope:
+            _, llegada, _ = construir_timeline(origen, pasos, salida, restricciones)
+            if llegada is not None and llegada <= t_tope:
                 por_llegada.setdefault(llegada, []).append((pasos, salida))
     return por_llegada
 
@@ -147,29 +177,36 @@ def planificar(red):
     costo_a, pasos_a = camino_minimo(red, o_a, d_a)
     info = {"costo_min_pierre": costo_p, "costo_min_amelie": costo_a}
 
-    plan = sincronizar(costo_p, pasos_p, o_p, costo_a, pasos_a, o_a)
-    if plan is None:
+    if costo_p is None or costo_a is None:
         return None, info
 
-    info["choque_rutas_minimas"] = buscar_choque(plan)
-    if info["choque_rutas_minimas"] is None:
-        return plan, info
-
+    restricciones = red["restricciones"]
     t_min = max(costo_p, costo_a)
+
+    # Primer intento: las dos rutas minimas sincronizadas. Sirve si respetan
+    # las restricciones, llegan juntas en t_min y no chocan.
+    plan = sincronizar(costo_p, pasos_p, o_p, costo_a, pasos_a, o_a, restricciones)
+    if plan is None or plan["llegada_pierre"] != plan["llegada_amelie"] or plan["t_max"] != t_min:
+        info["restricciones_afectan_minimas"] = True
+    else:
+        info["choque_rutas_minimas"] = buscar_choque(plan)
+        if info["choque_rutas_minimas"] is None:
+            return plan, info
+
     t_tope = t_min + MARGEN_MINUTOS
     rutas_p = caminos_alternativos(red, o_p, d_p, t_tope)
     rutas_a = caminos_alternativos(red, o_a, d_a, t_tope)
     info["rutas_evaluadas"] = (len(rutas_p), len(rutas_a))
 
-    llegadas_p = horarios_por_llegada(o_p, rutas_p, t_tope)
-    llegadas_a = horarios_por_llegada(o_a, rutas_a, t_tope)
+    llegadas_p = horarios_por_llegada(o_p, rutas_p, t_tope, restricciones)
+    llegadas_a = horarios_por_llegada(o_a, rutas_a, t_tope, restricciones)
 
     for t in range(t_min, t_tope + 1):
         mejor = None
         for ruta_p, salida_p in llegadas_p.get(t, []):
             for ruta_a, salida_a in llegadas_a.get(t, []):
-                candidato = armar_plan(o_p, ruta_p, salida_p, o_a, ruta_a, salida_a)
-                if buscar_choque(candidato) is None:
+                candidato = armar_plan(o_p, ruta_p, salida_p, o_a, ruta_a, salida_a, restricciones)
+                if candidato is not None and buscar_choque(candidato) is None:
                     viaje = candidato["viaje_pierre"] + candidato["viaje_amelie"]
                     if mejor is None or viaje < mejor[0]:
                         mejor = (viaje, candidato)
@@ -195,9 +232,9 @@ def mostrar_plan(plan, info=None, ruta_salida="output.txt"):
             escribir("Pierre no tiene ningun camino hasta la compuerta D1.")
         if info.get("costo_min_amelie") is None:
             escribir("Amelie no tiene ningun camino hasta la compuerta D2.")
-        if info.get("choque_rutas_minimas"):
+        if info.get("costo_min_pierre") is not None and info.get("costo_min_amelie") is not None:
             escribir(
-                f"No se encontro un plan sin choques hasta {MARGEN_MINUTOS} "
+                f"No se encontro un plan sin choques que respete las restricciones hasta {MARGEN_MINUTOS} "
                 f"minutos por encima del minimo."
             )
         escribir("Resultado de Sincronizacion: FRACASO.")
@@ -261,4 +298,7 @@ if __name__ == "__main__":
     if info.get("choque_rutas_minimas"):
         print(f"(Las rutas minimas chocaban en {info['choque_rutas_minimas']}; "
               f"se busco otra combinacion)")
+    if info.get("restricciones_afectan_minimas"):
+        print("(Las restricciones de lineas afectan a las rutas minimas; "
+              "se busco otra combinacion)")
     mostrar_plan(plan, info, "output.txt")

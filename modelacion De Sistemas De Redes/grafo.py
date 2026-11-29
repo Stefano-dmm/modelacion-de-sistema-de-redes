@@ -23,6 +23,7 @@ def construir_grafo(datos):
         "grafo": grafo,
         "transbordo": datos["transbordo"],
         "mision": datos["mision"],
+        "restricciones": datos["restricciones"],
         "n_estaciones": datos["n_estaciones"],
         "n_tuneles": datos["n_tuneles"],
     }
