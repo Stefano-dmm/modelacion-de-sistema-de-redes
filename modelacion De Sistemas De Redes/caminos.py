@@ -71,6 +71,67 @@ def _reconstruir(padre, estado_final, origen):
     return pasos
 
 
+MAX_RUTAS = 500
+
+
+def caminos_alternativos(red, origen, destino, limite):
+    """
+    Lista todas las rutas de origen a destino que no repiten estacion
+    y cuyo tiempo (viajes + transbordos) no pasa de 'limite' minutos.
+
+    Es una busqueda en profundidad (DFS): avanza por un tunel, sigue
+    explorando desde ahi y, al volver, prueba el siguiente tunel.
+    Si el tiempo acumulado ya pasa del limite, esa rama se descarta.
+
+    Devuelve una lista de (costo, pasos) ordenada de menor a mayor
+    costo. Los pasos tienen el mismo formato que en camino_minimo.
+    """
+    grafo = red["grafo"]
+    transbordo = red["transbordo"]
+
+    rutas = []
+    pasos = []
+    visitadas = {origen}
+
+    def explorar(estacion, linea, costo):
+        if len(rutas) >= MAX_RUTAS:
+            return
+        if estacion == destino:
+            rutas.append((costo, list(pasos)))
+            return
+
+        for vecino, tiempo_viaje, linea_arista in grafo.get(estacion, []):
+            if vecino in visitadas:
+                continue
+
+            extra = 0
+            if linea is not None and linea != linea_arista:
+                extra = transbordo.get(estacion, 0)
+
+            nuevo_costo = costo + extra + tiempo_viaje
+            if nuevo_costo > limite:
+                continue
+
+            visitadas.add(vecino)
+            pasos.append(
+                {
+                    "desde": estacion,
+                    "hasta": vecino,
+                    "linea": linea_arista,
+                    "tiempo_viaje": tiempo_viaje,
+                    "transbordo": extra,
+                    "linea_previa": linea,
+                }
+            )
+            explorar(vecino, linea_arista, nuevo_costo)
+            pasos.pop()
+            visitadas.remove(vecino)
+
+    explorar(origen, None, 0)
+    rutas.sort(key=lambda r: r[0])
+    return rutas
+
+
 def mostrar_camino(nombre, origen, destino, costo, pasos):
     print(f"=== RUTA DE {nombre} ===")
     print(f"Origen {origen} -> Destino {destino}")

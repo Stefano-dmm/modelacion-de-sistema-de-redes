@@ -1,0 +1,14 @@
+=== PLAN DE ESCAPE CONFIGURADO ===
+Tiempo Total de la Operacion: 11 minutos
+[PROGRAMACION DE SALIDAS]
+* Pierre arranca en el minuto: 0
+* Amelie arranca en el minuto: 9 (Debe esperar 9 minutos en su estacion de origen)
+[RUTA DE PIERRE (Tiempo total de viaje: 11 min)]
+Minuto 0: Estacion 1 (Origen)
+Minuto 6: Estacion 5 (Viaje L9)
+Minuto 7: Estacion 5 (Termina Transbordo a L4)
+Minuto 11: Estacion 4 (Destino Compuerta D1)
+[RUTA DE AMELIE (Tiempo total de viaje: 2 min)]
+Minuto 9: Estacion 2 (Origen - Inicia Movimiento)
+Minuto 11: Estacion 5 (Destino Compuerta D2)
+Resultado de Sincronizacion: EXITO. Llegada simultanea en el minuto 11.
